@@ -133,7 +133,7 @@ void runPredictiveInference() {
   tinyml_predict(feature_buffer, WINDOW_SAMPLES, &pred_class, &confidence);
 
   String label = String(TINYML_LABELS[pred_class]);
-  bool is_fault = (pred_class == 2 || pred_class == 3) && (confidence >= 0.65f);
+  bool is_fault = (pred_class != 0) && (confidence >= 0.60f);
 
   if (is_fault) {
     consecutive_faults++;
