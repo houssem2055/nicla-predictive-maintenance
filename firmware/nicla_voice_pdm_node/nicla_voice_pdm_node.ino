@@ -13,8 +13,9 @@
 #include "NDP.h"
 #include "BMI270_Init.h"
 
-// أزل التعليق عن السطر التالي بعد تثبيت مكتبة Edge Impulse الخاصة بك
-// #define USE_EDGE_IMPULSE
+// مفعّل لاستخدام مكتبة Edge Impulse المدربة (Predictive_Maintenance_inferencing.zip)
+// يمكنك التعليق على السطر التالي للرجوع إلى نموذج TinyML المدمج (tinyml_model.h)
+#define USE_EDGE_IMPULSE
 
 // النموذج المدمج المدرب مسبقاً (FFT + 2-Layer MLP) يعمل افتراضياً إذا لم تُفعّل Edge Impulse
 #ifndef USE_EDGE_IMPULSE
@@ -23,7 +24,7 @@
 #endif
 
 #ifdef USE_EDGE_IMPULSE
-#include <nicla_pdm_motor_inferencing.h> // استبدلها باسم مكتبتك المصدرة من Edge Impulse
+#include <Predictive_Maintenance_inferencing.h>
 #endif
 
 // إعدادات أخذ العينات والنافذة الزمنية
