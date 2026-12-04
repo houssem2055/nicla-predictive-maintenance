@@ -48,11 +48,12 @@ CWRU_FILES = [
     ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/014/198@6_1.mat"),
 ]
 
-TARGET_HZ = 200
-SRC_HZ = 12000  # 12000 / 60 = 200 Hz
+TARGET_HZ = 800
+SRC_HZ = 12000  # 12000 / 15 = 800 Hz
 DOWNSAMPLE_FACTOR = SRC_HZ // TARGET_HZ
 WINDOW_SEC = 5
 SAMPLES_PER_FILE = TARGET_HZ * WINDOW_SEC
+MAX_FILES_PER_CLASS = 12  # Balance all 4 classes (12 CSVs each -> 48 total)
 G_TO_MS2 = 9.80665
 
 
@@ -126,6 +127,8 @@ def main():
         counters.setdefault(label, 0)
 
         for idx in range(n_chunks):
+            if counters[label] >= MAX_FILES_PER_CLASS:
+                break
             counters[label] += 1
             chunk = data_200[idx * SAMPLES_PER_FILE : (idx + 1) * SAMPLES_PER_FILE]
             split = "testing" if (counters[label] % 4 == 0) else "training"

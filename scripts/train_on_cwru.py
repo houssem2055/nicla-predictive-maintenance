@@ -14,8 +14,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CWRU_DIR = os.path.join(BASE_DIR, "dataset_cwru_real")
 MODEL_H_PATH = os.path.join(BASE_DIR, "firmware", "nicla_voice_pdm_node", "tinyml_model.h")
 
-SAMPLE_RATE_HZ = 200
-WINDOW_SAMPLES = 200
+SAMPLE_RATE_HZ = 800
+WINDOW_SAMPLES = 400  # 500ms @ 800Hz
 LABELS = ["Normal", "Inner_Race_Fault", "Ball_Fault", "Outer_Race_Fault"]
 
 
@@ -38,9 +38,9 @@ def extract_features(window: np.ndarray) -> np.ndarray:
     fft_vals = np.abs(np.fft.rfft(mag_dyn)) / len(mag_dyn)
     freqs = np.fft.rfftfreq(len(mag_dyn), d=1.0 / SAMPLE_RATE_HZ)
 
-    low_e = float(np.sum(fft_vals[(freqs >= 15) & (freqs < 35)] ** 2))
-    mid_e = float(np.sum(fft_vals[(freqs >= 35) & (freqs < 65)] ** 2))
-    high_e = float(np.sum(fft_vals[(freqs >= 65) & (freqs <= 100)] ** 2))
+    low_e = float(np.sum(fft_vals[(freqs >= 15) & (freqs < 100)] ** 2))
+    mid_e = float(np.sum(fft_vals[(freqs >= 100) & (freqs < 250)] ** 2))
+    high_e = float(np.sum(fft_vals[(freqs >= 250) & (freqs <= 400)] ** 2))
     return np.array([rms_xyz[0], rms_xyz[1], rms_xyz[2], low_e, mid_e, high_e, peak_dyn, crest], dtype=np.float32)
 
 
@@ -146,8 +146,9 @@ inline void tinyml_extract_features(const float* buf, int n_samples, float* out_
   float rms_tot = sqrtf(sq_tot / n_samples) + 1e-6f;
 
   float low_e = 0, mid_e = 0, high_e = 0;
+  // 500ms @ 800Hz -> bin resolution = 2Hz/bin; k=8..200 covers 16Hz..400Hz
   const float two_pi_over_n = 6.2831853f / (float)n_samples;
-  for (int k = 15; k <= 100; k++) {{
+  for (int k = 8; k <= 200; k++) {{
     float re = 0, im = 0;
     for (int n = 0; n < n_samples; n++) {{
       float dx = buf[n * 3 + 0] - mean_x;
@@ -160,8 +161,8 @@ inline void tinyml_extract_features(const float* buf, int n_samples, float* out_
     }}
     float amp = sqrtf(re * re + im * im) / (float)n_samples;
     float p = amp * amp;
-    if (k < 35) low_e += p;
-    else if (k < 65) mid_e += p;
+    if (k < 50) low_e += p;
+    else if (k < 125) mid_e += p;
     else high_e += p;
   }}
 

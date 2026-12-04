@@ -11,7 +11,7 @@
 #include "NDP.h"
 #include "BMI270_Init.h"
 
-#define SAMPLE_RATE_HZ 200
+#define SAMPLE_RATE_HZ 800
 #define SAMPLE_INTERVAL_US (1000000UL / SAMPLE_RATE_HZ)
 
 // معامل التحويل التقريبي عند مدى ±2g (16384 LSB/g) إلى m/s^2

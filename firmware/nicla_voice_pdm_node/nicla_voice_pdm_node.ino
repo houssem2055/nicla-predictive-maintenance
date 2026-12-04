@@ -28,9 +28,9 @@
 #endif
 
 // إعدادات أخذ العينات والنافذة الزمنية
-#define SAMPLE_RATE_HZ 200
+#define SAMPLE_RATE_HZ 800
 #define SAMPLE_INTERVAL_US (1000000UL / SAMPLE_RATE_HZ)
-#define WINDOW_SAMPLES 200 // نافذة ثانية واحدة (200 عينة × 3 محاور)
+#define WINDOW_SAMPLES 400 // نافذة نصف ثانية (500ms @ 800Hz -> 400 عينة × 3 محاور)
 #define ACC_LSB_TO_MS2 (9.80665f / 16384.0f)
 
 // إعدادات فلتر الإنذار لتقليل الإنذارات الكاذبة
