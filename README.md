@@ -1,132 +1,132 @@
-# نظام الصيانة التنبؤية للمحركات والمضخات — Industry 4.0 Predictive Maintenance
+# Industry 4.0 Predictive Maintenance — Arduino Pro Nicla Voice
 
-مشروع متكامل للصيانة التنبؤية (**Predictive Maintenance - PdM**) في بيئة **الصناعة 4.0** يعتمد على لوحة **Arduino Pro Nicla Voice** كعقدة ذكاء اصطناعي على الحافة (**Edge AI Node**)، مع بوابة **ESP32** لتحويل تنبيهات البلوتوث (**BLE**) إلى بروتوكول **MQTT**، ولوحة مراقبة وتسجيل أحداث بلغة **Python**.
-
----
-
-## فهرس المحتويات
-1. [نظرة عامة ومعمارية النظام](#1-نظرة-عامة-ومعمارية-النظام)
-2. [المتطلبات المادية والبرمجية](#2-المتطلبات-المادية-والبرمجية)
-3. [هيكل ملفات المشروع](#3-هيكل-ملفات-المشروع)
-4. [الخطوة 1: تجهيز بيئة Arduino IDE لـ Nicla Voice](#4-الخطوة-1-تجهيز-بيئة-arduino-ide-لـ-nicla-voice)
-5. [الخطوة 2: جمع وتجهيز البيانات (Dataset)](#5-الخطوة-2-جمع-وتجهيز-البيانات-dataset)
-6. [الخطوة 3: التدريب على منصة Edge Impulse بالتفصيل](#6-الخطوة-3-التدريب-على-منصة-edge-impulse-بالتفصيل)
-7. [الخطوة 4: النموذج المدمج البديل (Built-in TinyML)](#7-الخطوة-4-النموذج-المدمج-البديل-built-in-tinyml)
-8. [الخطوة 5: تشغيل عقدة Nicla Voice (Edge AI + BLE)](#8-الخطوة-5-تشغيل-عقدة-nicla-voice-edge-ai--ble)
-9. [الخطوة 6: إعداد وتشغيل بوابة ESP32 (BLE إلى MQTT)](#9-الخطوة-6-إعداد-وتشغيل-بوابة-esp32-ble-إلى-mqtt)
-10. [الخطوة 7: تشغيل لوحة المراقبة بلغة Python](#10-الخطوة-7-تشغيل-لوحة-المراقبة-بلغة-python)
-11. [استكشاف الأخطاء وحلولها](#11-استكشاف-الأخطاء-وحلولها)
+An end-to-end **Predictive Maintenance (PdM)** system for industrial motors and pumps built on **Arduino Pro Nicla Voice** as an **Edge AI Node**, an **ESP32** as a **BLE-to-MQTT IIoT Gateway**, and a **Python** monitoring dashboard with CSV event logging.
 
 ---
 
-## 1. نظرة عامة ومعمارية النظام
+## Table of Contents
+1. [Overview & System Architecture](#1-overview--system-architecture)
+2. [Hardware & Software Prerequisites](#2-hardware--software-prerequisites)
+3. [Repository Structure](#3-repository-structure)
+4. [Step 1: Arduino IDE Setup for Nicla Voice](#4-step-1-arduino-ide-setup-for-nicla-voice)
+5. [Step 2: Data Collection & Dataset](#5-step-2-data-collection--dataset)
+6. [Step 3: Training on Edge Impulse (Step-by-Step)](#6-step-3-training-on-edge-impulse-step-by-step)
+7. [Step 4: Built-in TinyML Fallback Model](#7-step-4-built-in-tinyml-fallback-model)
+8. [Step 5: Running the Nicla Voice Edge Node (Edge AI + BLE)](#8-step-5-running-the-nicla-voice-edge-node-edge-ai--ble)
+9. [Step 6: Setting Up the ESP32 Gateway (BLE to MQTT)](#9-step-6-setting-up-the-esp32-gateway-ble-to-mqtt)
+10. [Step 7: Running the Python Monitoring Dashboard](#10-step-7-running-the-python-monitoring-dashboard)
+11. [Troubleshooting](#11-troubleshooting)
 
-يقوم النظام بمراقبة اهتزازات المحركات والمضخات الصناعية في الزمن الحقيقي محلياً على اللوحة، دون إرسال البيانات الخام إلى السحابة، مما يوفّر الطاقة وعرض النطاق ويعطي استجابة فورية:
+---
+
+## 1. Overview & System Architecture
+
+The system monitors 3-axis motor/pump vibrations locally at the edge in real time—without streaming raw sensor data to the cloud—reducing power consumption, bandwidth usage, and latency:
 
 ```text
-[المحرك / المضخة الصناعية]
-          │ (اهتزاز ميكانيكي 3 محاور)
+[Industrial Motor / Pump]
+          │ (3-axis mechanical vibration)
           ▼
 [Arduino Pro Nicla Voice]
-  ├─ مستشعر BMI270 (عبر Syntiant NDP120) بمعدل 200 Hz
-  ├─ معالجة Edge AI (Edge Impulse FFT + Keras NN + Anomaly Detection)
-  ├─ فلتر منع الإنذارات الكاذبة (3 نوافذ متتالية)
-  └─ إرسال النتيجة عبر BLE 5.0 (nRF52832): "STATE|SCORE"
+  ├─ Bosch BMI270 IMU (via Syntiant NDP120) @ 200 Hz
+  ├─ Edge AI Inference (Edge Impulse FFT + Keras NN + Anomaly Detection)
+  ├─ False-alarm debouncing filter (3 consecutive fault windows)
+  └─ BLE 5.0 Notification (nRF52832): "STATE|SCORE"
           │
           ▼ (Bluetooth Low Energy)
-[بوابة ESP32 IIoT Gateway]
-  ├─ BLE Client يتصل بـ Nicla_Motor_01
-  └─ تحويل الرسالة إلى JSON ونشرها عبر Wi-Fi / MQTT
+[ESP32 IIoT Gateway]
+  ├─ BLE Client connected to Nicla_Motor_01
+  └─ Converts payload to JSON & publishes over Wi-Fi / MQTT
           │
           ▼ (MQTT Topic: factory/motor01/pdm)
-[لوحة المراقبة Python (pdm_monitor.py)]
-  ├─ عرض التنبيهات الحية ([OK] / [WARNING] / [CRITICAL FAULT])
-  └─ حفظ السجل التاريخي في dashboard/pdm_events.csv
+[Python Monitoring Dashboard (pdm_monitor.py)]
+  ├─ Live terminal alerts ([OK] / [WARNING] / [CRITICAL FAULT])
+  └─ Historical event logging to dashboard/pdm_events.csv
 ```
 
 ---
 
-## 2. المتطلبات المادية والبرمجية
+## 2. Hardware & Software Prerequisites
 
-### العتاد (Hardware)
-1. **Arduino Pro Nicla Voice** (تحتوي على معالج nRF52832 + معالج عصبي Syntiant NDP120 + مستشعر حركة BMI270 + ميكروفون IM69D130).
-2. **ESP32 DevKit** (بوابة ربط BLE بـ Wi-Fi / MQTT).
-3. **قاعدة تثبيت صلبة**: مغناطيس صناعي قوي أو برغي/إيبوكسي لتثبيت اللوحة مباشرة على الهيكل المعدني للمحرك قرب المحامل (Bearings). *(تجنب المطاط أو الإسفنج لأنه يمتص الاهتزاز).*
-4. **مصدر طاقة**: كابل USB-C (5V) أو بطارية LiPo (3.7V).
-5. **اختياري للبيئة الصناعية**: علبة حماية **IP65** مع غشاء صوتي مقاوم للماء والغبار (ePTFE) أمام الميكروفون.
+### Hardware
+1. **Arduino Pro Nicla Voice** (nRF52832 MCU + Syntiant NDP120 Neural Decision Processor + Bosch BMI270 6-axis IMU + Infineon IM69D130 PDM microphone).
+2. **ESP32 DevKit** (bridges BLE notifications to Wi-Fi / MQTT).
+3. **Rigid Mounting Base**: Industrial magnet, screw mount, or epoxy directly onto the motor/pump housing near the bearings. *(Avoid foam or rubber pads, as they dampen high-frequency vibrations.)*
+4. **Power Supply**: USB-C (5V) or a 3.7V LiPo battery.
+5. **Optional for Factory Floors**: **IP65** protective enclosure with an **ePTFE acoustic membrane** over the microphone port to block dust and oil.
 
-### البرمجيات (Software)
-* **Arduino IDE** (الإصدار 2.x).
-* **Python 3.10+** (تم الاختبار على Python 3.12).
-* **خادم MQTT (Broker)** مثل `Mosquitto` (للتشغيل الفعلي مع ESP32).
+### Software
+* **Arduino IDE** (v2.x).
+* **Python 3.10+** (tested on Python 3.12).
+* **MQTT Broker** such as `Mosquitto` (for live ESP32-to-dashboard streaming).
 
 ---
 
-## 3. هيكل ملفات المشروع
+## 3. Repository Structure
 
 ```text
 nicla-predictive-maintenance/
-├── .gitignore                                      # استبعاد الملفات المؤقتة وسجلات CSV
-├── README.md                                       # هذا الدليل التفصيلي
-├── dataset/                                        # بيانات الاهتزاز (200 Hz, CSV)
-│   ├── training/                                   # 32 ملف تدريب (8 لكل فئة)
-│   └── testing/                                    # 12 ملف اختبار (3 لكل فئة)
+├── .gitignore                                      # Ignores temporary build files and CSV logs
+├── README.md                                       # This detailed step-by-step guide
+├── dataset/                                        # 200 Hz 3-axis vibration CSV dataset
+│   ├── training/                                   # 32 training files (8 per class)
+│   └── testing/                                    # 12 testing files (3 per class)
 ├── edge_impulse_library/
-│   └── Predictive_Maintenance_inferencing.zip      # مكتبة Arduino المدربة والمصدرة من Edge Impulse
+│   └── Predictive_Maintenance_inferencing.zip      # Trained & exported Edge Impulse Arduino library
 ├── firmware/
 │   ├── nicla_voice_data_collector/
-│   │   └── nicla_voice_data_collector.ino          # كود قراءة BMI270 وإرسال CSV عبر Serial
+│   │   └── nicla_voice_data_collector.ino          # Reads BMI270 via NDP120 & streams CSV over Serial
 │   ├── nicla_voice_pdm_node/
-│   │   ├── nicla_voice_pdm_node.ino                # كود العقدة الذكية + BLE
-│   │   └── tinyml_model.h                          # نموذج TinyML محلي بديل (FFT + MLP)
+│   │   ├── nicla_voice_pdm_node.ino                # Edge AI inference + BLE GATT server
+│   │   └── tinyml_model.h                          # Built-in TinyML fallback model (FFT + 2-Layer MLP)
 │   └── esp32_ble_mqtt_gateway/
-│       └── esp32_ble_mqtt_gateway.ino              # كود بوابة ESP32 (BLE -> MQTT)
+│       └── esp32_ble_mqtt_gateway.ino              # ESP32 BLE client -> MQTT JSON publisher
 ├── scripts/
-│   ├── requirements.txt                            # حزم Python (pyserial, requests)
-│   ├── prepare_and_train.py                        # توليد البيانات + تدريب نموذج TinyML المحلي
-│   ├── ei_serial_recorder.py                       # تسجيل من المنفذ التسلسلي ورفعه لـ Edge Impulse
-│   ├── ei_upload_dataset.py                        # رفع مجلد dataset/ بالكامل إلى Edge Impulse API
-│   └── collect_edge_impulse.bat                    # اختصار لتشغيل edge-impulse-data-forwarder
+│   ├── requirements.txt                            # Python dependencies (pyserial, requests)
+│   ├── prepare_and_train.py                        # Generates dataset & trains local TinyML model
+│   ├── ei_serial_recorder.py                       # Captures Serial data & uploads to Edge Impulse
+│   ├── ei_upload_dataset.py                        # Bulk-uploads dataset/ to Edge Impulse API
+│   └── collect_edge_impulse.bat                    # Shortcut to launch edge-impulse-data-forwarder
 └── dashboard/
-    ├── requirements.txt                            # حزمة paho-mqtt
-    └── pdm_monitor.py                              # لوحة مراقبة حية + وضع محاكاة (--simulate)
+    ├── requirements.txt                            # paho-mqtt
+    └── pdm_monitor.py                              # Live MQTT monitor + --simulate mode
 ```
 
 ---
 
-## 4. الخطوة 1: تجهيز بيئة Arduino IDE لـ Nicla Voice
+## 4. Step 1: Arduino IDE Setup for Nicla Voice
 
-1. افتح **Arduino IDE** -> **Boards Manager**.
-2. ابحث عن **`Arduino Mbed OS Nicla Boards`** وقم بتثبيتها.
-3. من **Library Manager**، ابحث عن **`ArduinoBLE`** وقم بتثبيتها.
-4. **ملاحظة مهمة لمستشعر BMI270 على Nicla Voice:**
-   على عكس لوحة Nicla Sense ME، يتصل مستشعر `BMI270` في Nicla Voice عبر معالج **Syntiant NDP120** باستخدام مكتبة `NDP.h` وملف `BMI270_Init.h`.
-   * إذا ظهر خطأ يفيد بعدم العثور على `BMI270_Init.h` عند الترجمة، افتح في Arduino IDE:
+1. Open **Arduino IDE** -> **Boards Manager**.
+2. Search for **`Arduino Mbed OS Nicla Boards`** and install it.
+3. Open **Library Manager**, search for **`ArduinoBLE`**, and install it.
+4. **Important Note on BMI270 on Nicla Voice:**
+   Unlike the Nicla Sense ME, the **BMI270** IMU on the **Nicla Voice** is wired through the **Syntiant NDP120** processor and accessed using `NDP.h` and `BMI270_Init.h`.
+   * If the compiler reports `BMI270_Init.h: No such file or directory`, open:
      `File -> Examples -> NDP -> SensorTest`
-     ثم انسخ ملف `BMI270_Init.h` إلى مجلد السكيتش الذي ترفعه.
+     and copy `BMI270_Init.h` into the sketch folder you are compiling.
 
 ---
 
-## 5. الخطوة 2: جمع وتجهيز البيانات (Dataset)
+## 5. Step 2: Data Collection & Dataset
 
-### أ) البيانات الجاهزة في المستودع (`dataset/`)
-تم توليد مجموعة بيانات اهتزازات ثلاثية المحاور (`timestamp,accX,accY,accZ`) بمعدل **`200 Hz`** (فاصل `5 ms` بين العينات، مدة كل ملف `5 ثوانٍ` = `1000` عينة) مقسمة إلى **4 فئات**:
-* **`Idle`**: المحرك متوقف (ضجيج أرضية خفيف).
-* **`Normal`**: تشغيل سليم (~1500 RPM / تردد أساسي ~25 Hz).
-* **`Imbalance`**: عدم اتزان ميكانيكي (ارتفاع واضح في توافقيات $1\times$ و $2\times$ RPM).
-* **`Bearing_Fault`**: عطل في المحامل/الرولمان بلي (نبضات عالية التردد 70–90 Hz مع ضجيج واسع النطاق).
+### A) Pre-generated Dataset Included (`dataset/`)
+A 3-axis accelerometer dataset (`timestamp,accX,accY,accZ`) sampled at **`200 Hz`** (`5 ms` interval, `5 seconds` = `1000` samples per file) is included across **4 classes**:
+* **`Idle`**: Motor off (low-level ambient floor noise).
+* **`Normal`**: Healthy operation (~1500 RPM / ~25 Hz fundamental frequency).
+* **`Imbalance`**: Mechanical unbalance / looseness (elevated $1\times$ and $2\times$ RPM harmonics).
+* **`Bearing_Fault`**: Bearing defect impulses (high-frequency 70–90 Hz components + broadband noise).
 
-عدد الملفات:
-* `dataset/training/`: **32 ملفاً** (8 ملفات × 4 فئات).
-* `dataset/testing/`: **12 ملفاً** (3 ملفات × 4 فئات).
+Split:
+* `dataset/training/`: **32 files** (8 files × 4 classes).
+* `dataset/testing/`: **12 files** (3 files × 4 classes).
 
-### ب) جمع بيانات حقيقية من محركك (عند ربط اللوحة)
-1. ارفع السكيتش [nicla_voice_data_collector.ino](firmware/nicla_voice_data_collector/nicla_voice_data_collector.ino) على **Nicla Voice**.
-2. يقوم الكود بتهيئة `NDP.begin()` وقراءة السجل `0x0C` من `BMI270` بمعدل `200 Hz` وتحويل القيم إلى $m/s^2$ وإرسالها بصيغة:
+### B) Collecting Real Data from Your Own Motor
+1. Flash [nicla_voice_data_collector.ino](firmware/nicla_voice_data_collector/nicla_voice_data_collector.ino) onto your **Nicla Voice**.
+2. The sketch initializes `NDP.begin()`, reads register `0x0C` from `BMI270` at `200 Hz`, converts raw values to $m/s^2$, and streams:
    ```text
    accX,accY,accZ
    ```
-3. لتسجيل البيانات ورفعها إلى Edge Impulse دون الحاجة إلى `edge-impulse-cli` (الذي يتطلب Visual Studio C++ Build Tools على Windows مع Node.js v26 لبناء `@serialport/bindings`):
+3. To record and upload directly to Edge Impulse without needing `edge-impulse-cli` (which requires Visual Studio C++ Build Tools on Windows with Node.js v26 to compile `@serialport/bindings`):
    ```powershell
    pip install -r scripts/requirements.txt
    python scripts/ei_serial_recorder.py --port COM3 --label Normal --duration 15 --api-key YOUR_INGESTION_KEY
@@ -134,114 +134,114 @@ nicla-predictive-maintenance/
 
 ---
 
-## 6. الخطوة 3: التدريب على منصة Edge Impulse بالتفصيل
+## 6. Step 3: Training on Edge Impulse (Step-by-Step)
 
-تم تنفيذ الخطوات التالية فعلياً على مشروع Edge Impulse (**ID: `1183287`**):
+The following pipeline was executed on Edge Impulse (Project ID: **`1183287`**):
 
-1. **رفع البيانات:**
-   باستخدام [ei_upload_dataset.py](scripts/ei_upload_dataset.py):
+1. **Upload Dataset:**
+   Using [ei_upload_dataset.py](scripts/ei_upload_dataset.py):
    ```powershell
    python scripts/ei_upload_dataset.py --api-key YOUR_EI_API_KEY
    ```
-   حيث تم رفع جميع الـ 44 ملفاً إلى `training` و `testing`.
+   All 44 CSV files were uploaded to `training` and `testing`.
 
-2. **تصميم الـ Impulse (Impulse Design):**
-   * **Input Block (Time series data):**
+2. **Impulse Design:**
+   * **Input Block (`Time series data`):**
      * `Window size`: `1000 ms`
      * `Window increase`: `1000 ms`
      * `Frequency`: `200 Hz`
    * **Processing Block (DSP):**
-     * `Spectral Analysis (FFT)` على المحاور الثلاثة: `accX`, `accY`, `accZ`.
+     * `Spectral Analysis (FFT)` on axes: `accX`, `accY`, `accZ`.
    * **Learning Blocks:**
-     * `Classification (Keras Neural Network)` لتصنيف الفئات الأربع.
-     * `Anomaly Detection (K-means)` لاكتشاف أي اهتزاز غريب لم يُدرّب عليه النموذج مسبقاً.
+     * `Classification (Keras Neural Network)` for the 4 motor states.
+     * `Anomaly Detection (K-means)` to detect unseen/unexpected vibration anomalies.
 
-3. **توليد الميزات والتدريب:**
-   * تم تشغيل توليد الميزات (`generate-features`)، ثم تدريب الشبكة العصبية (`128` عينة تدريب، `32` عينة تحقق)، وتدريب كاشف الشذوذ (`K-means`).
+3. **Feature Generation & Training:**
+   * Generated spectral features (`generate-features`), trained the Keras classifier (`128` training windows, `32` validation windows), and trained the `K-means` anomaly detector.
 
-4. **تصدير المكتبة:**
-   * تم بناء وتنزيل مكتبة Arduino بصيغة **int8 Quantized (TFLite)** وحفظها في:
+4. **Deployment Export:**
+   * Built and downloaded the **int8 Quantized (TFLite)** Arduino library to:
      `edge_impulse_library/Predictive_Maintenance_inferencing.zip`
 
 ---
 
-## 7. الخطوة 4: النموذج المدمج البديل (Built-in TinyML)
+## 7. Step 4: Built-in TinyML Fallback Model
 
-بالإضافة إلى نموذج Edge Impulse، يحتوي المشروع على نموذج TinyML محلي مدرب بـ Python في [prepare_and_train.py](scripts/prepare_and_train.py):
-* يستخرج **8 ميزات** من كل نافذة (ثانية واحدة = 200 عينة):
-  1. `rms_x`, `rms_y`, `rms_z` (الجذر التربيعي لمتوسط مربع الاهتزاز لكل محور بعد إزالة DC).
-  2. `low_band_energy` (طاقة الترددات `15–35 Hz` عبر DFT).
-  3. `mid_band_energy` (طاقة الترددات `35–65 Hz`).
-  4. `high_band_energy` (طاقة الترددات `65–100 Hz`).
-  5. `peak_dyn` (أقصى ذروة اهتزاز ديناميكي).
-  6. `crest_factor` (نسبة الذروة إلى RMS).
-* شبكة عصبية (`2-Layer MLP`: 8 مدخلات -> 16 خلية ReLU -> 4 مخرجات Softmax).
-* **نتائج الاختبار المحلي:** دقة التدريب **99.38%** ودقة الاختبار **100.00%**.
-* تم تصدير الأوزان ومعاملات التطبيع (`MEAN`, `STD`, `W1`, `B1`, `W2`, `B2`) إلى [tinyml_model.h](firmware/nicla_voice_pdm_node/tinyml_model.h).
+In addition to the Edge Impulse library, the repository includes a standalone local TinyML model trained in Python via [prepare_and_train.py](scripts/prepare_and_train.py):
+* Extracts **8 features** per 1-second (`200`-sample) window:
+  1. `rms_x`, `rms_y`, `rms_z` (dynamic RMS per axis after DC removal).
+  2. `low_band_energy` (DFT energy in `15–35 Hz`).
+  3. `mid_band_energy` (DFT energy in `35–65 Hz`).
+  4. `high_band_energy` (DFT energy in `65–100 Hz`).
+  5. `peak_dyn` (peak dynamic acceleration magnitude).
+  6. `crest_factor` (peak-to-RMS ratio).
+* **Architecture:** `2-Layer MLP` (`8` inputs -> `16` ReLU hidden units -> `4` Softmax outputs).
+* **Evaluation:** **99.38%** training accuracy and **100.00%** test accuracy on the generated dataset.
+* Exported weights and normalization constants (`MEAN`, `STD`, `W1`, `B1`, `W2`, `B2`) to [tinyml_model.h](firmware/nicla_voice_pdm_node/tinyml_model.h).
 
 ---
 
-## 8. الخطوة 5: تشغيل عقدة Nicla Voice (Edge AI + BLE)
+## 8. Step 5: Running the Nicla Voice Edge Node (Edge AI + BLE)
 
-1. في **Arduino IDE**، أضف مكتبة Edge Impulse:
-   `Sketch -> Include Library -> Add .ZIP Library...` واختر `edge_impulse_library/Predictive_Maintenance_inferencing.zip`.
-2. افتح [nicla_voice_pdm_node.ino](firmware/nicla_voice_pdm_node/nicla_voice_pdm_node.ino).
-   * الوضع المفعّل حالياً هو `#define USE_EDGE_IMPULSE`.
-   * *(للتبديل إلى النموذج المحلي `tinyml_model.h`، علّق السطر `#define USE_EDGE_IMPULSE`).*
-3. اختر اللوحة **Arduino Nicla Voice** ثم اضغط **Upload**.
+1. In **Arduino IDE**, install the exported Edge Impulse library:
+   `Sketch -> Include Library -> Add .ZIP Library...` -> select `edge_impulse_library/Predictive_Maintenance_inferencing.zip`.
+2. Open [nicla_voice_pdm_node.ino](firmware/nicla_voice_pdm_node/nicla_voice_pdm_node.ino).
+   * `#define USE_EDGE_IMPULSE` is enabled by default.
+   * *(To switch to the built-in `tinyml_model.h` fallback, comment out `#define USE_EDGE_IMPULSE`.)*
+3. Select **Arduino Nicla Voice** and click **Upload**.
 
-### مواصفات خدمة BLE في الكود
-* **اسم الجهاز:** `Nicla_Motor_01`
+### BLE GATT Specification
+* **Device Name:** `Nicla_Motor_01`
 * **Service UUID:** `19B10000-E8F2-537E-4F6C-D104768A1214`
-* **Characteristic UUID (Read | Notify):** `19B10001-E8F2-537E-4F6C-D104768A1214`
-* **صيغة الرسالة:** `STATE|SCORE` (مثال: `OK:Normal|0.05` أو `WARN:Imbalance|0.72` أو `FAULT:Bearing_Fault|0.88`).
-* **منع الإنذارات الكاذبة:** لا تتحول الحالة إلى `FAULT` إلا بعد رصد العطل في **3 نوافذ متتالية** (`CONSECUTIVE_FAULT_THRESHOLD = 3`).
+* **Characteristic UUID (`BLERead | BLENotify`):** `19B10001-E8F2-537E-4F6C-D104768A1214`
+* **Payload Format:** `STATE|SCORE` (e.g., `OK:Normal|0.05`, `WARN:Imbalance|0.72`, `FAULT:Bearing_Fault|0.88`).
+* **Debouncing:** A `FAULT` state is only raised after **3 consecutive fault windows** (`CONSECUTIVE_FAULT_THRESHOLD = 3`).
 
 ---
 
-## 9. الخطوة 6: إعداد وتشغيل بوابة ESP32 (BLE إلى MQTT)
+## 9. Step 6: Setting Up the ESP32 Gateway (BLE to MQTT)
 
-1. في **Arduino IDE**، ثبّت مكتبة **`PubSubClient`** من Library Manager.
-2. افتح [esp32_ble_mqtt_gateway.ino](firmware/esp32_ble_mqtt_gateway/esp32_ble_mqtt_gateway.ino) وعدّل الإعدادات التالية:
+1. In **Arduino IDE**, install **`PubSubClient`** from Library Manager.
+2. Open [esp32_ble_mqtt_gateway.ino](firmware/esp32_ble_mqtt_gateway/esp32_ble_mqtt_gateway.ino) and update your credentials:
    ```cpp
    const char* WIFI_SSID     = "YOUR_WIFI_SSID";
    const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
    const char* MQTT_BROKER   = "192.168.1.100";
    ```
-3. ارفع الكود على لوحة **ESP32**.
-4. بمجرد اتصال ESP32 بـ `Nicla_Motor_01`، سينشر كل تنبيه إلى الموضوع `factory/motor01/pdm` بصيغة JSON:
+3. Flash the sketch onto your **ESP32**.
+4. Once connected to `Nicla_Motor_01`, every notification is published to `factory/motor01/pdm` as JSON:
    ```json
    {"device":"Nicla_Motor_01","status":"FAULT:Bearing_Fault","score":0.88}
    ```
 
 ---
 
-## 10. الخطوة 7: تشغيل لوحة المراقبة بلغة Python
+## 10. Step 7: Running the Python Monitoring Dashboard
 
-### أ) تثبيت المتطلبات
+### A) Install Dependencies
 ```powershell
 cd dashboard
 pip install -r requirements.txt
 ```
 
-### ب) اختبار اللوحة فوراً (وضع المحاكاة — بدون أجهزة)
+### B) Quick Test Without Hardware (Simulation Mode)
 ```powershell
 python pdm_monitor.py --simulate
 ```
-سيعرض السكربت محاكاة لحالات `OK` و `WARNING` و `CRITICAL FAULT` ويحفظها في `dashboard/pdm_events.csv`.
+Displays simulated `OK`, `WARNING`, and `CRITICAL FAULT` events and logs them to `dashboard/pdm_events.csv`.
 
-### ج) التشغيل الحقيقي مع خادم MQTT
+### C) Live Mode with MQTT Broker
 ```powershell
 python pdm_monitor.py --broker 192.168.1.100 --port 1883 --topic factory/motor01/pdm
 ```
 
 ---
 
-## 11. استكشاف الأخطاء وحلولها
+## 11. Troubleshooting
 
-| المشكلة | السبب المحتمل | الحل |
+| Issue | Likely Cause | Solution |
 | :--- | :--- | :--- |
-| فشل تثبيت `edge-impulse-cli` عبر `npm` | حزمة `@serialport/bindings` تحتاج Visual Studio C++ Build Tools على Windows | استخدم سكربتات Python البديلة في `scripts/ei_serial_recorder.py` و `scripts/ei_upload_dataset.py` |
-| خطأ `BMI270_Init.h: No such file` | الملف غير منسوخ لمجلد السكيتش | انسخ `BMI270_Init.h` من `File -> Examples -> NDP -> SensorTest` إلى مجلد السكيتش |
-| خطأ `npm.ps1 cannot be loaded` في PowerShell | سياسة تنفيذ السكربتات في Windows مقيدة | استخدم `npm.cmd` بدلاً من `npm` |
-| إنذارات كاذبة عند تشغيل المحرك | الاهتزاز الطبيعي مرتفع أو التثبيت غير محكم | ثبّت اللوحة بصلابة على جسم المحرك، ودرب النموذج على بيانات المحرك الفعلية تحت أحمال مختلفة |
+| `npm install -g edge-impulse-cli` fails | `@serialport/bindings` requires Visual Studio C++ Build Tools on Windows / Node v26 | Use the included Python scripts: `scripts/ei_serial_recorder.py` and `scripts/ei_upload_dataset.py` |
+| `BMI270_Init.h: No such file or directory` | Header file not in the sketch folder | Copy `BMI270_Init.h` from `File -> Examples -> NDP -> SensorTest` into your sketch directory |
+| `npm.ps1 cannot be loaded` in PowerShell | Windows PowerShell execution policy restriction | Use `npm.cmd` instead of `npm` |
+| False alarms when starting the motor | High baseline vibration or loose mounting | Rigidly mount the board to the motor housing and retrain on real motor recordings across all load levels |
