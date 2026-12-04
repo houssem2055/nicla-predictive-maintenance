@@ -16,6 +16,12 @@
 // أزل التعليق عن السطر التالي بعد تثبيت مكتبة Edge Impulse الخاصة بك
 // #define USE_EDGE_IMPULSE
 
+// النموذج المدمج المدرب مسبقاً (FFT + 2-Layer MLP) يعمل افتراضياً إذا لم تُفعّل Edge Impulse
+#ifndef USE_EDGE_IMPULSE
+#define USE_BUILTIN_TINYML
+#include "tinyml_model.h"
+#endif
+
 #ifdef USE_EDGE_IMPULSE
 #include <nicla_pdm_motor_inferencing.h> // استبدلها باسم مكتبتك المصدرة من Edge Impulse
 #endif
@@ -118,6 +124,28 @@ void runPredictiveInference() {
     publishStatus("WARN:" + top_label, result.anomaly);
   } else {
     publishStatus("OK:" + top_label, result.anomaly);
+  }
+#elif defined(USE_BUILTIN_TINYML)
+  // تشغيل نموذج TinyML المدرب (FFT + 2-Layer MLP)
+  int pred_class = 0;
+  float confidence = 0.0f;
+  tinyml_predict(feature_buffer, WINDOW_SAMPLES, &pred_class, &confidence);
+
+  String label = String(TINYML_LABELS[pred_class]);
+  bool is_fault = (pred_class == 2 || pred_class == 3) && (confidence >= 0.65f);
+
+  if (is_fault) {
+    consecutive_faults++;
+  } else {
+    consecutive_faults = 0;
+  }
+
+  if (consecutive_faults >= CONSECUTIVE_FAULT_THRESHOLD) {
+    publishStatus("FAULT:" + label, confidence);
+  } else if (is_fault) {
+    publishStatus("WARN:" + label, confidence);
+  } else {
+    publishStatus("OK:" + label, confidence);
   }
 #else
   // الوضع الافتراضي الجاهز للاختبار الفوري (Dynamic RMS Vibration Monitor)
