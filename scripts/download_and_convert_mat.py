@@ -22,13 +22,30 @@ OUT_CSV_DIR = os.path.join(BASE_DIR, "dataset_cwru_real")
 
 REPO_RAW_BASE = "https://raw.githubusercontent.com/s-whynot/CWRU-dataset/main/"
 
-# Selected real CWRU 12 kHz files
+# Selected real CWRU 12 kHz files across all 4 motor loads (0, 1, 2, 3 HP) and fault sizes (007, 014)
 CWRU_FILES = [
     ("Normal", "Normal/97_Normal_0.mat"),
     ("Normal", "Normal/98_Normal_1.mat"),
+    ("Normal", "Normal/99_Normal_2.mat"),
+    ("Normal", "Normal/100_Normal_3.mat"),
     ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/007/105_0.mat"),
+    ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/007/106_1.mat"),
+    ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/007/107_2.mat"),
+    ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/007/108_3.mat"),
+    ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/014/169_0.mat"),
+    ("Inner_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/IR/014/170_1.mat"),
     ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/007/118_0.mat"),
+    ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/007/119_1.mat"),
+    ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/007/120_2.mat"),
+    ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/007/121_3.mat"),
+    ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/014/185_0.mat"),
+    ("Ball_Fault", "12k_Drive_End_Bearing_Fault_Data/B/014/186_1.mat"),
     ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/007/@6/130@6_0.mat"),
+    ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/007/@6/131@6_1.mat"),
+    ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/007/@6/132@6_2.mat"),
+    ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/007/@6/133@6_3.mat"),
+    ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/014/197@6_0.mat"),
+    ("Outer_Race_Fault", "12k_Drive_End_Bearing_Fault_Data/OR/014/198@6_1.mat"),
 ]
 
 TARGET_HZ = 200
@@ -111,7 +128,7 @@ def main():
         for idx in range(n_chunks):
             counters[label] += 1
             chunk = data_200[idx * SAMPLES_PER_FILE : (idx + 1) * SAMPLES_PER_FILE]
-            split = "testing" if (idx % 4 == 3) else "training"
+            split = "testing" if (counters[label] % 4 == 0) else "training"
             out_path = os.path.join(OUT_CSV_DIR, split, f"{label}.{counters[label]}.csv")
             save_csv(out_path, chunk)
 
