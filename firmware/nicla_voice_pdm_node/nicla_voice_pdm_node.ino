@@ -8,23 +8,24 @@
  * 4. ترسل الحالة والنتيجة عبر Bluetooth Low Energy (BLE).
  */
 
+// مفعّل لاستخدام مكتبة Edge Impulse المدربة (Predictive_Maintenance_inferencing.zip)
+// يمكنك التعليق على السطر التالي للرجوع إلى نموذج TinyML المدمج (tinyml_model.h)
+#define USE_EDGE_IMPULSE
+
+// يجب تضمين مكتبة Edge Impulse قبل NDP.h لأن Nicla_System/RGBled.h يعرف الماكرو T1, T2, T4
+#ifdef USE_EDGE_IMPULSE
+#include <Predictive_Maintenance_inferencing.h>
+#endif
+
 #include <ArduinoBLE.h>
 #include <math.h>
 #include "NDP.h"
 #include "BMI270_Init.h"
 
-// مفعّل لاستخدام مكتبة Edge Impulse المدربة (Predictive_Maintenance_inferencing.zip)
-// يمكنك التعليق على السطر التالي للرجوع إلى نموذج TinyML المدمج (tinyml_model.h)
-#define USE_EDGE_IMPULSE
-
 // النموذج المدمج المدرب مسبقاً (FFT + 2-Layer MLP) يعمل افتراضياً إذا لم تُفعّل Edge Impulse
 #ifndef USE_EDGE_IMPULSE
 #define USE_BUILTIN_TINYML
 #include "tinyml_model.h"
-#endif
-
-#ifdef USE_EDGE_IMPULSE
-#include <Predictive_Maintenance_inferencing.h>
 #endif
 
 // إعدادات أخذ العينات والنافذة الزمنية
@@ -173,7 +174,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
-  if (NDP.begin() != 0) {
+  if (NDP.begin("mcu_fw_120_v91.synpkg") != 0) {
     Serial.println("ERR: NDP.begin() failed");
     while (1) delay(100);
   }

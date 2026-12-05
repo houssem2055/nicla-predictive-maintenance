@@ -47,7 +47,7 @@ void setup() {
     delay(10);
   }
 
-  int s = NDP.begin();
+  int s = NDP.begin("mcu_fw_120_v91.synpkg");
   CHECK_STATUS(s);
 
   initBMI270();
