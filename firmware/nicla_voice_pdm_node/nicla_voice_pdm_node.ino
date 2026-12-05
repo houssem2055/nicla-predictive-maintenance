@@ -55,13 +55,45 @@ uint8_t consecutive_faults = 0;
 unsigned long last_sample_us = 0;
 
 void initBMI270() {
-  uint8_t __attribute__((aligned(4))) chip_id[4] = {0};
-  if (NDP.sensorBMI270Read(0x00, 1, chip_id) != 0) {
-    Serial.println("ERR: BMI270 read failed");
-    while (1) delay(100);
-  }
-  NDP.sensorBMI270Write(0x7E, 0xB6); // Soft reset
-  delay(20);
+  uint8_t __attribute__((aligned(4))) sensor_data[16];
+  int retry_sensor_init = 0;
+
+  do {
+    // 1st read places BMI270 in SPI mode, 2nd read is real read
+    NDP.sensorBMI270Read(0x00, 1, sensor_data);
+    NDP.sensorBMI270Read(0x00, 1, sensor_data);
+
+    // Soft reset
+    NDP.sensorBMI270Write(0x7E, 0xB6);
+    delay(20);
+
+    // Back to SPI mode after software reset
+    NDP.sensorBMI270Read(0x00, 1, sensor_data);
+    NDP.sensorBMI270Read(0x00, 1, sensor_data);
+    NDP.sensorBMI270Read(0x21, 1, sensor_data);
+
+    // Disable PWR_CONF.adv_power_save
+    NDP.sensorBMI270Write(0x7C, 0x00);
+    delay(20);
+
+    // Prepare config load INIT_CTRL = 0x00
+    NDP.sensorBMI270Write(0x59, 0x00);
+    delay(200);
+
+    // Burst write BMI270 config file
+    NDP.sensorBMI270Write(0x5E, sizeof(bmi270_maximum_fifo_config_file), (uint8_t*)bmi270_maximum_fifo_config_file);
+    NDP.sensorBMI270Write(0x59, 0x01);
+    delay(200);
+
+    NDP.sensorBMI270Read(0x21, 1, sensor_data);
+    retry_sensor_init = (sensor_data[0] != 0x01) ? 1 : 0;
+  } while (retry_sensor_init);
+
+  // Normal power mode: enable accelerometer & gyro, ODR = 800Hz (0xAB), +/-2g (0x00)
+  NDP.sensorBMI270Write(0x7D, 0x0E);
+  NDP.sensorBMI270Write(0x40, 0xAB);
+  NDP.sensorBMI270Write(0x41, 0x00);
+  NDP.sensorBMI270Write(0x7C, 0x02);
 }
 
 float computeVibrationRMS(const float* buf, uint16_t count) {
@@ -174,10 +206,17 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
-  if (NDP.begin("mcu_fw_120_v91.synpkg") != 0) {
+  nicla::begin();
+  nicla::disableLDO();
+
+  if (!NDP.begin("mcu_fw_120_v91.synpkg")) {
     Serial.println("ERR: NDP.begin() failed");
     while (1) delay(100);
   }
+  NDP.load("dsp_firmware_v91.synpkg");
+  NDP.load("alexa_334_NDP120_B0_v11_v91.synpkg");
+  NDP.interrupts();
+
   initBMI270();
 
   if (!BLE.begin()) {
