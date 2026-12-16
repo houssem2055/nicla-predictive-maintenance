@@ -214,8 +214,6 @@ void setup() {
     while (1) delay(100);
   }
   NDP.load("dsp_firmware_v91.synpkg");
-  NDP.load("alexa_334_NDP120_B0_v11_v91.synpkg");
-  NDP.interrupts();
 
   initBMI270();
 
